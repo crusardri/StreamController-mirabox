@@ -33,6 +33,7 @@ from src.backend.PageManagement.PageManagerBackend import PageManagerBackend
 from src.backend.SettingsManager import SettingsManager
 from src.backend.DeckManagement.HelperMethods import get_sys_param_value, recursive_hasattr
 from src.backend.DeckManagement.Subclasses.FakeDeck import FakeDeck
+from src.backend.DeckManagement.Subclasses.MiraboxN import MiraboxN
 
 from src.backend.DeckManagement.beta_resume import _read as beta_read
 
@@ -51,6 +52,9 @@ ELGATO_VENDOR_ID = "0fd9"
 
 class DeckManager:
     def __init__(self):
+        # Monkey patch DeviceManager to support Mirabox N3/N4
+        self._patch_device_manager()
+
         #TODO: Maybe outsource some objects
         self.deck_controller: list[DeckController] = []
         self.fake_deck_controller = []
@@ -78,6 +82,42 @@ class DeckManager:
         resume_thread = DetectResumeThread(self)
         if not self.beta_resume_mode:
             resume_thread.start()
+
+    def _patch_device_manager(self):
+        # We need to monkey patch DeviceManager.enumerate to include Mirabox N devices
+        if hasattr(DeviceManager.enumerate, "_is_patched"):
+            return
+
+        original_enumerate = DeviceManager.enumerate
+
+        def new_enumerate(self):
+            decks = original_enumerate(self)
+
+            # List of (VID, PID, Class) for Mirabox N / Ajazz devices
+            extra_products = [
+                (0x0300, 0x1001, MiraboxN), # Ajazz AKP03
+                (0x0300, 0x1002, MiraboxN), # Ajazz AKP03E
+                (0x0300, 0x1003, MiraboxN), # Ajazz AKP03R
+                (0x0300, 0x3002, MiraboxN), # Ajazz AKP03E rev 2
+                (0x6602, 0x1002, MiraboxN), # Mirabox N3
+                (0x6603, 0x1003, MiraboxN), # Mirabox N3EN
+                (0x1500, 0x3001, MiraboxN), # Soomfon SE
+                (0x0B00, 0x1001, MiraboxN), # Mars Gaming MSD-TWO
+                (0x5548, 0x1001, MiraboxN), # TreasLin N3
+                (0x0200, 0x2000, MiraboxN), # Redragon Skyrider
+            ]
+
+            for vid, pid, class_type in extra_products:
+                try:
+                    found_devices = self.transport.enumerate(vid=vid, pid=pid)
+                    decks.extend([class_type(d) for d in found_devices])
+                except Exception as e:
+                    log.warning(f"Failed to enumerate extra device {vid:04x}:{pid:04x}: {e}")
+
+            return decks
+
+        new_enumerate._is_patched = True
+        DeviceManager.enumerate = new_enumerate
 
     def load_decks(self):
         if not gl.argparser.parse_args().skip_load_hardware_decks:
@@ -138,8 +178,17 @@ class DeckManager:
 
     def on_connect(self, device_id, device_info):
         log.info(f"Device {device_id} with info: {device_info} connected")
-        # Check if it is a supported device
-        if device_info["ID_VENDOR_ID"] != ELGATO_VENDOR_ID:
+
+        # We need to check if it's one of our supported devices
+        # Existing check: if device_info["ID_VENDOR_ID"] != ELGATO_VENDOR_ID: return
+
+        # New check needs to handle multiple vendors
+        vid = device_info.get("ID_VENDOR_ID")
+        # ELGATO_VENDOR_ID is "0fd9" (string)
+
+        supported_vids = ["0fd9", "0300", "0b00", "1500", "6602", "6603", "5548", "0200"]
+
+        if vid not in supported_vids:
             return
 
         self.connect_new_decks()
@@ -161,7 +210,12 @@ class DeckManager:
 
     def on_disconnect(self, device_id, device_info):
         log.info(f"Device {device_id} with info: {device_info} disconnected")
-        if device_info["ID_VENDOR_ID"] != ELGATO_VENDOR_ID:
+
+        # Similar check for disconnect
+        vid = device_info.get("ID_VENDOR_ID")
+        supported_vids = ["0fd9", "0300", "0b00", "1500", "6602", "6603", "5548", "0200"]
+
+        if vid not in supported_vids:
             return
 
         for controller in self.deck_controller:
@@ -221,7 +275,8 @@ class DeckManager:
         for device in devices:
             try:
                 # Check if it's a StreamDeck
-                if device.idVendor == DeviceManager.USB_VID_ELGATO and device.idProduct in [
+                # Also check for Mirabox N devices
+                is_elgato = (device.idVendor == DeviceManager.USB_VID_ELGATO and device.idProduct in [
                     DeviceManager.USB_PID_STREAMDECK_ORIGINAL,
                     DeviceManager.USB_PID_STREAMDECK_ORIGINAL_V2,
                     DeviceManager.USB_PID_STREAMDECK_MINI,
@@ -230,7 +285,22 @@ class DeckManager:
                     DeviceManager.USB_PID_STREAMDECK_PEDAL,
                     DeviceManager.USB_PID_STREAMDECK_PLUS,
                     DeviceManager.USB_PID_STREAMDECK_NEO
-                ]:
+                ])
+
+                is_mirabox_n = False
+                # Mirabox N check
+                extra_products = [
+                    (0x0300, 0x1001), (0x0300, 0x1002), (0x0300, 0x1003), (0x0300, 0x3002),
+                    (0x6602, 0x1002), (0x6603, 0x1003), (0x1500, 0x3001), (0x0B00, 0x1001),
+                    (0x5548, 0x1001), (0x0200, 0x2000)
+                ]
+
+                for vid, pid in extra_products:
+                    if device.idVendor == vid and device.idProduct == pid:
+                        is_mirabox_n = True
+                        break
+
+                if is_elgato or is_mirabox_n:
                     # Reset deck
                     usb.util.dispose_resources(device)
                     device.reset()
