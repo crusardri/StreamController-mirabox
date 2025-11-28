@@ -33,6 +33,8 @@ from src.backend.PageManagement.PageManagerBackend import PageManagerBackend
 from src.backend.SettingsManager import SettingsManager
 from src.backend.DeckManagement.HelperMethods import get_sys_param_value, recursive_hasattr
 from src.backend.DeckManagement.Subclasses.FakeDeck import FakeDeck
+from src.backend.DeckManagement.Subclasses.MiraboxN import MiraboxN
+from src.backend.DeckManagement.Subclasses.MiraboxDeviceManager import MiraboxDeviceManager
 
 from src.backend.DeckManagement.beta_resume import _read as beta_read
 
@@ -47,6 +49,10 @@ if not gl.IS_MAC:
     from gi.repository import Xdp
 
 ELGATO_VENDOR_ID = "0fd9"
+MIRABOX_VENDOR_ID = "6602"
+MIRABOX_VENDOR_ID_2 = "6603"
+AJAZZ_VENDOR_ID = "0300"
+SUPPORTED_VENDOR_IDS = [ELGATO_VENDOR_ID, MIRABOX_VENDOR_ID, MIRABOX_VENDOR_ID_2, AJAZZ_VENDOR_ID]
 
 
 class DeckManager:
@@ -88,7 +94,10 @@ class DeckManager:
     def load_hardware_decks(self):
         if gl.IS_MAC:
             return
+
         decks=DeviceManager().enumerate()
+        decks.extend(MiraboxDeviceManager.enumerate())
+
         for deck in decks:
             try:
                 if not deck.is_open():
@@ -139,7 +148,7 @@ class DeckManager:
     def on_connect(self, device_id, device_info):
         log.info(f"Device {device_id} with info: {device_info} connected")
         # Check if it is a supported device
-        if device_info["ID_VENDOR_ID"] != ELGATO_VENDOR_ID:
+        if device_info["ID_VENDOR_ID"] not in SUPPORTED_VENDOR_IDS:
             return
 
         self.connect_new_decks()
@@ -150,7 +159,10 @@ class DeckManager:
         for controller in self.deck_controller:
             loaded_deck_ids.append(controller.deck.id())
 
-        for deck in DeviceManager().enumerate():
+        available_decks = DeviceManager().enumerate()
+        available_decks.extend(MiraboxDeviceManager.enumerate())
+
+        for deck in available_decks:
             if deck.id() in loaded_deck_ids:
                 continue
             # Add deck
@@ -161,7 +173,7 @@ class DeckManager:
 
     def on_disconnect(self, device_id, device_info):
         log.info(f"Device {device_id} with info: {device_info} disconnected")
-        if device_info["ID_VENDOR_ID"] != ELGATO_VENDOR_ID:
+        if device_info["ID_VENDOR_ID"] not in SUPPORTED_VENDOR_IDS:
             return
 
         for controller in self.deck_controller:
@@ -220,8 +232,8 @@ class DeckManager:
         devices = usb.core.find(find_all=True)
         for device in devices:
             try:
-                # Check if it's a StreamDeck
-                if device.idVendor == DeviceManager.USB_VID_ELGATO and device.idProduct in [
+                # Check if it's a StreamDeck or Mirabox/Ajazz
+                is_elgato = device.idVendor == DeviceManager.USB_VID_ELGATO and device.idProduct in [
                     DeviceManager.USB_PID_STREAMDECK_ORIGINAL,
                     DeviceManager.USB_PID_STREAMDECK_ORIGINAL_V2,
                     DeviceManager.USB_PID_STREAMDECK_MINI,
@@ -230,7 +242,11 @@ class DeckManager:
                     DeviceManager.USB_PID_STREAMDECK_PEDAL,
                     DeviceManager.USB_PID_STREAMDECK_PLUS,
                     DeviceManager.USB_PID_STREAMDECK_NEO
-                ]:
+                ]
+
+                is_mirabox = device.idVendor in [0x6602, 0x6603, 0x0300] and device.idProduct in [0x1001, 0x1002, 0x1003, 0x3002]
+
+                if is_elgato or is_mirabox:
                     # Reset deck
                     usb.util.dispose_resources(device)
                     device.reset()
