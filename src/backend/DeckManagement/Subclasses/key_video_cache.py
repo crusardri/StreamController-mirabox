@@ -34,6 +34,10 @@ class VideoFrameCache:
         self.cap = cv2.VideoCapture(video_path)
         self.n_frames = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT))
         self.cache = {}
+        
+        if size is None or size[0] == 0 or size[1] == 0:
+            size = (100, 100)
+            
         self.size = size
         self.last_decoded_frame = None
         self.last_frame_index = -1

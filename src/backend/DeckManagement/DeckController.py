@@ -423,10 +423,27 @@ class DeckController:
         start = time.time()
         if not self.get_alive(): return
         if self.background.video is not None:
-            log.debug("Skipping update_all_inputs because there is a background video -- we will only update the dials (if exists) so as not to effect the video.")
 
-            for i in self.inputs[Input.Dial]:
-                i.update()
+            for t in self.inputs:
+                for i in self.inputs[t]:
+                    should_update = False
+                    
+                    # Check for animation
+                    state = i.get_active_state()
+                    if hasattr(state, "key_video") and state.key_video is not None:
+                        should_update = True
+                        
+                    # Check for visual (LCD) key
+                    elif isinstance(i, ControllerKey):
+                         key_count_visual = self.deck.key_count()
+                         if hasattr(self.deck, 'KEY_COUNT_VISUAL'):
+                             key_count_visual = self.deck.KEY_COUNT_VISUAL
+                             
+                         if i.index < key_count_visual:
+                             should_update = True
+                             
+                    if should_update:
+                        i.update()
             return
         for t in self.inputs:
             for i in self.inputs[t]:
@@ -731,7 +748,7 @@ class DeckController:
 
         if load_background:
             # self.load_background(page, update=False)
-            self.media_player.add_task(self.load_background, page, update=False)
+            self.media_player.add_task(self.load_background, page, update=True)
         if load_brightness:
             self.load_brightness(page)
         if load_screensaver:
@@ -986,6 +1003,11 @@ class BackgroundImage:
 
     def create_full_deck_sized_image(self) -> Image:
         key_rows, key_cols = self.deck_controller.deck.key_layout()
+        
+        # Check for Visual Layout override (e.g. for StreamDock N3 where bottom row is physical)
+        if hasattr(self.deck_controller.deck, 'KEY_ROWS_VISUAL'):
+            key_rows = self.deck_controller.deck.KEY_ROWS_VISUAL
+            
         key_width, key_height = self.deck_controller.get_key_image_size()
         spacing_x, spacing_y = self.deck_controller.key_spacing
 
@@ -1039,7 +1061,12 @@ class BackgroundImage:
         full_deck_sized_image = self.create_full_deck_sized_image()
 
         tiles: list[Image.Image] = []
-        for key in range(self.deck_controller.deck.key_count()):
+        
+        count = self.deck_controller.deck.key_count()
+        if hasattr(self.deck_controller.deck, 'KEY_COUNT_VISUAL'):
+            count = self.deck_controller.deck.KEY_COUNT_VISUAL
+            
+        for key in range(count):
             key_image = self.crop_key_image_from_deck_sized_image(full_deck_sized_image, key)
             tiles.append(key_image)
 
@@ -1067,6 +1094,13 @@ class BackgroundVideo(BackgroundVideoCache):
                 self.active_frame = 0
 
         tiles =  self.get_tiles(self.active_frame)
+        
+        if tiles is None:
+            count = self.deck_controller.deck.key_count()
+            if hasattr(self.deck_controller.deck, 'KEY_COUNT_VISUAL'):
+                count = self.deck_controller.deck.KEY_COUNT_VISUAL
+            return [None] * count
+
         try:
             copied_tiles = [tile.copy() for tile in tiles]
         except:
@@ -1077,7 +1111,12 @@ class BackgroundVideo(BackgroundVideoCache):
         frame_full_sized_image = self.create_full_deck_sized_image(frame)
 
         tiles: list[Image.Image] = []
-        for key in range(self.deck_controller.deck.key_count()):
+        
+        count = self.deck_controller.deck.key_count()
+        if hasattr(self.deck_controller.deck, 'KEY_COUNT_VISUAL'):
+            count = self.deck_controller.deck.KEY_COUNT_VISUAL
+            
+        for key in range(count):
             key_image = self.crop_key_image_from_deck_sized_image(frame_full_sized_image, key)
             tiles.append(key_image)
 
@@ -1094,6 +1133,10 @@ class BackgroundVideo(BackgroundVideoCache):
     
     def create_full_deck_sized_image(self, frame: Image.Image) -> Image.Image:
         key_rows, key_cols = self.deck_controller.deck.key_layout()
+        
+        if hasattr(self.deck_controller.deck, 'KEY_ROWS_VISUAL'):
+            key_rows = self.deck_controller.deck.KEY_ROWS_VISUAL
+            
         key_width, key_height = self.deck_controller.get_key_image_size()
         spacing_x, spacing_y = self.deck_controller.key_spacing
 
@@ -1626,7 +1669,7 @@ class ControllerInputState:
         self.update()
 
     def show_error(self, duration: int = -1):
-        error_img = Image.open(os.path.join("Assets", "images", "error.png"))
+        error_img = Image.open(os.path.join(gl.top_level_dir, "Assets", "images", "error.png"))
         self.show_overlay(error_img, duration=duration)
 
     def hide_error(self):
@@ -1989,7 +2032,18 @@ class ControllerKey(ControllerInput):
         self.media_ticks += 1
 
         state = self.get_active_state()
-        if not any([state.key_video, self.deck_controller.background.video, state.label_manager.get_has_scroll_labels()]):
+        
+        # Check if this key should update based on background video
+        update_from_background = False
+        if self.deck_controller.background.video:
+            key_count_visual = self.deck_controller.deck.key_count()
+            if hasattr(self.deck_controller.deck, 'KEY_COUNT_VISUAL'):
+                key_count_visual = self.deck_controller.deck.KEY_COUNT_VISUAL
+            
+            if self.index < key_count_visual:
+                update_from_background = True
+
+        if not any([state.key_video, update_from_background, state.label_manager.get_has_scroll_labels()]):
             return
 
         self.update()
@@ -2041,7 +2095,8 @@ class ControllerKey(ControllerInput):
         background: Image.Image = None
         # Only load the background image if it's not gonna be hidden by the background color
         if background_color[-1] < 255:
-            background = copy(self.deck_controller.background.tiles[self.index])
+            if self.index < len(self.deck_controller.background.tiles):
+                background = copy(self.deck_controller.background.tiles[self.index])
 
         if background_color[-1] > 0:
             background_color_img = Image.new("RGBA", self.deck_controller.get_key_image_size(), color=tuple(background_color))
@@ -2528,13 +2583,18 @@ class ControllerDial(ControllerInput):
             self.update()
 
     def update(self):
-        self.get_touch_screen().update()
+        touch_screen = self.get_touch_screen()
+        if touch_screen:
+            touch_screen.update()
 
     def get_active_state(self) -> "ControllerDialState":
         return super().get_active_state()
 
     def on_media_player_tick(self) -> None:
         self.media_ticks += 1
+
+        if not self.get_touch_screen():
+            return
 
         state = self.get_active_state()
         if not any([state.video, state.label_manager.get_has_scroll_labels()]):
@@ -2543,6 +2603,8 @@ class ControllerDial(ControllerInput):
         self.update()
 
     def get_image_size(self) -> tuple[int, int]:
+        if not self.get_touch_screen():
+            return (100, 100)
         return self.get_touch_screen().get_dial_image_area_size()
     
 
@@ -2642,7 +2704,7 @@ class ControllerDialState(ControllerInputState):
 
         background_color = self.background_manager.get_composed_color()
 
-        if background_color[-1] < 255:
+        if background_color[-1] < 255 and touch_screen is not None:
             background = touch_screen.get_empty_dial_image()
         if background_color[-1] > 0:
             background_color_img = Image.new("RGBA", self.dial.get_image_size(), color=tuple(background_color))
@@ -2662,7 +2724,17 @@ class ControllerDialState(ControllerInputState):
 
         # rotation = self.deck_controller.get_deck_settings().get("rotation", {}).get("value", 0)
 
+        if background is None:
+            size = self.dial.get_image_size()
+            if size == (0, 0):
+                size = (100, 100)
+            background = Image.new("RGBA", size, (0, 0, 0, 0))
+
         image = self.layout_manager.add_image_to_background(image, background)
+        
+        if image is None:
+            image = background.copy()
+            
         image = self.label_manager.add_labels_to_image(image)
 
         return image

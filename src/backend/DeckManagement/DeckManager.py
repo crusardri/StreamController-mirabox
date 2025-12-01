@@ -46,8 +46,22 @@ if not gl.IS_MAC:
     gi.require_version("Xdp", "1.0")
     from gi.repository import Xdp
 
-ELGATO_VENDOR_ID = "0fd9"
+from StreamDeck.ProductIDs import USBVendorIDs
 
+SUPPORTED_VENDOR_IDS = [
+    f"{USBVendorIDs.USB_VID_ELGATO:04x}",
+    f"{USBVendorIDs.USB_VID_MIRABOX:04x}",
+    f"{USBVendorIDs.USB_VID_MIRABOX_293:04x}",
+    f"{USBVendorIDs.USB_VID_MIRABOX_N3:04x}",
+    f"{USBVendorIDs.USB_VID_MIRABOX_N4:04x}",
+    f"{USBVendorIDs.USB_VID_AJAZZ:04x}",
+    f"{USBVendorIDs.USB_VID_SOOMFON:04x}",
+    f"{USBVendorIDs.USB_VID_MARS_GAMING:04x}",
+    f"{USBVendorIDs.USB_VID_REDRAGON:04x}",
+    f"{USBVendorIDs.USB_VID_MADDOG:04x}",
+    f"{USBVendorIDs.USB_VID_RISEMODE:04x}",
+    f"{USBVendorIDs.USB_VID_TMICE:04x}"
+]
 
 class DeckManager:
     def __init__(self):
@@ -96,8 +110,12 @@ class DeckManager:
             except:
                 log.error("Failed to open deck. Maybe it's already connected to another instance?")
                 continue
-            deck_controller = DeckController(self, deck)
-            self.deck_controller.append(deck_controller)
+            try:
+                deck_controller = DeckController(self, deck)
+                self.deck_controller.append(deck_controller)
+            except Exception as e:
+                log.error(f"Failed to initialize deck {deck.id()}: {e}")
+                continue
 
     def load_fake_decks(self):
         old_n_fake_decks = len(self.fake_deck_controller)
@@ -139,7 +157,7 @@ class DeckManager:
     def on_connect(self, device_id, device_info):
         log.info(f"Device {device_id} with info: {device_info} connected")
         # Check if it is a supported device
-        if device_info["ID_VENDOR_ID"] != ELGATO_VENDOR_ID:
+        if device_info["ID_VENDOR_ID"] not in SUPPORTED_VENDOR_IDS:
             return
 
         self.connect_new_decks()
@@ -161,7 +179,7 @@ class DeckManager:
 
     def on_disconnect(self, device_id, device_info):
         log.info(f"Device {device_id} with info: {device_info} disconnected")
-        if device_info["ID_VENDOR_ID"] != ELGATO_VENDOR_ID:
+        if device_info["ID_VENDOR_ID"] not in SUPPORTED_VENDOR_IDS:
             return
 
         for controller in self.deck_controller:
@@ -221,16 +239,7 @@ class DeckManager:
         for device in devices:
             try:
                 # Check if it's a StreamDeck
-                if device.idVendor == DeviceManager.USB_VID_ELGATO and device.idProduct in [
-                    DeviceManager.USB_PID_STREAMDECK_ORIGINAL,
-                    DeviceManager.USB_PID_STREAMDECK_ORIGINAL_V2,
-                    DeviceManager.USB_PID_STREAMDECK_MINI,
-                    DeviceManager.USB_PID_STREAMDECK_XL,
-                    DeviceManager.USB_PID_STREAMDECK_MK2,
-                    DeviceManager.USB_PID_STREAMDECK_PEDAL,
-                    DeviceManager.USB_PID_STREAMDECK_PLUS,
-                    DeviceManager.USB_PID_STREAMDECK_NEO
-                ]:
+                if f"{device.idVendor:04x}" in SUPPORTED_VENDOR_IDS:
                     # Reset deck
                     usb.util.dispose_resources(device)
                     device.reset()

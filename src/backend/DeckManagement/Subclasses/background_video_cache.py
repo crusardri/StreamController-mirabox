@@ -36,8 +36,14 @@ class BackgroundVideoCache:
         self.video_md5 = self.get_video_hash()
 
         self.key_layout = self.deck_controller.deck.key_layout()
+        if hasattr(self.deck_controller.deck, 'KEY_ROWS_VISUAL'):
+             self.key_layout = (self.deck_controller.deck.KEY_ROWS_VISUAL, self.key_layout[1])
+             
         self.key_layout_str = f"{self.key_layout[0]}x{self.key_layout[1]}"
         self.key_count = self.deck_controller.deck.key_count()
+        if hasattr(self.deck_controller.deck, 'KEY_COUNT_VISUAL'):
+            self.key_count = self.deck_controller.deck.KEY_COUNT_VISUAL
+            
         self.key_size = self.deck_controller.deck.key_image_format()['size']
         self.spacing = self.deck_controller.key_spacing
 
@@ -57,12 +63,25 @@ class BackgroundVideoCache:
         self.do_caching = gl.settings_manager.get_app_settings().get("performance", {}).get("cache-videos", True)
 
     def get_tiles(self, n):
+        if not hasattr(self, 'cache') or self.cache is None:
+            log.warning("Cache object missing or None")
+            return None
+            
         n = min(n, self.n_frames - 1)
         tiles = None
         with self.lock:
             if self.is_cache_complete():
                 self.cap.release()
-                return self.cache.get(n, None)
+                if n in self.cache:
+                    return self.cache[n]
+                
+                # Fallback
+                # log.warning(f"Frame {n} not found in cache (len={len(self.cache)}, n_frames={self.n_frames}). Using fallback.")
+                if len(self.cache) > 0:
+                    fallback_frame = self.cache.get(n % len(self.cache), list(self.cache.values())[0])
+                    return fallback_frame
+                
+                return None
             
             # Otherwise, continue with video capture
             # Check if the frame is already decoded
@@ -100,7 +119,6 @@ class BackgroundVideoCache:
                     self.cache[self.last_frame_index] = tiles
                 self.last_tiles = tiles
                 
-
                 full_sized.close()
                 pil_image.close()
 
@@ -113,13 +131,16 @@ class BackgroundVideoCache:
         return self.cache.get(n, tiles)
     
     def create_full_deck_sized_image(self, frame: Image.Image) -> Image.Image:
-        key_width *= self.key_layout[0]
-        key_height *= self.key_layout[1]
+        key_width, key_height = self.key_size
+        spacing_x, spacing_y = self.spacing
+        
+        key_width *= self.key_layout[1]
+        key_height *= self.key_layout[0]
 
         # Compute the total number of extra non-visible pixels that are obscured by
         # the bezel of the StreamDeck.
-        spacing_x *= self.key_layout[0] - 1
-        spacing_y *= self.key_layout[1] - 1
+        spacing_x *= self.key_layout[1] - 1
+        spacing_y *= self.key_layout[0] - 1
 
         # Compute final full deck image size, based on the number of buttons and
         # obscured pixels.
@@ -212,6 +233,11 @@ class BackgroundVideoCache:
             return
 
     def is_cache_complete(self) -> bool:
+        if self.cache_stored:
+            return True
+            
+        if not hasattr(self, 'cache') or self.cache is None:
+            return False
         if self.n_frames != len(self.cache):
             return False
         

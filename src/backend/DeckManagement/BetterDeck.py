@@ -5,6 +5,9 @@ class BetterDeck():
         self.deck = deck
         self.rotation: int = rotation # [0, 90, 180, 270]
 
+    def __getattr__(self, name):
+        return getattr(self.deck, name)
+
 
     def open(self):
         """
