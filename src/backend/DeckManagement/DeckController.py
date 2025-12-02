@@ -1095,11 +1095,20 @@ class BackgroundVideo(BackgroundVideoCache):
 
         tiles =  self.get_tiles(self.active_frame)
         
+        # Fallback Mechanism:
+        # If the video cache returns None (e.g., during a loop reset or if the frame isn't ready),
+        # we attempt to use the last successfully rendered tiles ('last_tiles') to prevent
+        # the device from displaying a black frame, which causes a flickering effect.
+        # If no previous tiles are available, we return a list of None values, which
+        # tells the controller not to update the keys for this tick.
         if tiles is None:
-            count = self.deck_controller.deck.key_count()
-            if hasattr(self.deck_controller.deck, 'KEY_COUNT_VISUAL'):
-                count = self.deck_controller.deck.KEY_COUNT_VISUAL
-            return [None] * count
+            if hasattr(self, "last_tiles") and len(self.last_tiles) > 0:
+                tiles = self.last_tiles
+            else:
+                count = self.deck_controller.deck.key_count()
+                if hasattr(self.deck_controller.deck, 'KEY_COUNT_VISUAL'):
+                    count = self.deck_controller.deck.KEY_COUNT_VISUAL
+                return [None] * count
 
         try:
             copied_tiles = [tile.copy() for tile in tiles]
@@ -2036,9 +2045,7 @@ class ControllerKey(ControllerInput):
         # Check if this key should update based on background video
         update_from_background = False
         if self.deck_controller.background.video:
-            key_count_visual = self.deck_controller.deck.key_count()
-            if hasattr(self.deck_controller.deck, 'KEY_COUNT_VISUAL'):
-                key_count_visual = self.deck_controller.deck.KEY_COUNT_VISUAL
+            key_count_visual = getattr(self.deck_controller.deck, 'KEY_COUNT_VISUAL', self.deck_controller.deck.key_count())
             
             if self.index < key_count_visual:
                 update_from_background = True

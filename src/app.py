@@ -179,6 +179,12 @@ class App(Adw.Application):
     def on_quit(self, *args):
         log.info("Quitting...")
 
+        # Close all decks first to ensure they turn off
+        try:
+            gl.deck_manager.close_all()
+        except Exception as e:
+            log.error(f"Error closing decks: {e}")
+
         self.main_win.destroy()
 
         gl.signal_manager.trigger_signal(Signals.AppQuit)
@@ -197,7 +203,7 @@ class App(Adw.Application):
         gl.plugin_manager.loop_daemon = False
         log.debug("non-daemon threads:")
         for thread in threading.enumerate():
-            if thread is not threading.current_thread():
+            if thread is not threading.current_thread() and thread is not timer:
                 thread.join(timeout=2.0)
                 if thread.is_alive():
                     log.error(f"Thread {thread.name} did not exit in time")
@@ -208,8 +214,6 @@ class App(Adw.Application):
 
         gl.tray_icon.stop()
 
-        # Close all decks
-        gl.deck_manager.close_all()
         # Stop timer
         log.success("Stopped StreamController. Have a nice day!")
         sys.exit(0)

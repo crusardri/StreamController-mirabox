@@ -13,8 +13,9 @@ You should have received a copy of the GNU General Public License
 along with this program. If not, see <https://www.gnu.org/licenses/>.
 """
 # Import Python modules
-import threading
 import time
+import threading
+import multiprocessing
 from StreamDeck.DeviceManager import DeviceManager
 from StreamDeck.Devices import StreamDeck
 from StreamDeck.ImageHelpers import PILHelper
@@ -225,13 +226,25 @@ class DeckManager:
         log.info("Closing all decks")
         for controller in self.deck_controller:
             if controller.deck is None:
-                return
+                continue
             if not controller.deck.is_open():
-                return
+                continue
             
             log.info(f"Closing deck: {controller.deck.get_serial_number()}")
-            controller.clear()
-            controller.deck.close()
+            try:
+                # Clear the screen first (helps Stream Deck avoid partial states)
+                controller.clear()
+                time.sleep(0.1)
+                
+                if hasattr(controller.deck, "shutdown"):
+                    controller.deck.shutdown()
+                else:
+                    controller.set_brightness(0)
+                    controller.deck.close()
+            except Exception as e:
+                log.error(f"Failed to shutdown deck {controller.deck.get_serial_number()}: {e}")
+            except Exception as e:
+                log.error(f"Failed to close deck {controller.deck.get_serial_number()}: {e}")
 
     def reset_all_decks(self):
         # Find all USB devices
