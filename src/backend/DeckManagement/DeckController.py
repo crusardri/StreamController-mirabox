@@ -939,6 +939,9 @@ class DeckController:
         return deck_stack_child
     
     def clear(self):
+        if self.deck.has_rgb_leds():
+            self.deck.set_led_brightness(0)
+
         if not self.is_visual():
             return
         alpha_image = self.generate_alpha_key()
