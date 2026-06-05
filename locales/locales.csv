@@ -240,25 +240,25 @@ deck.deck-group.haptic-feedback;Haptisches Feedback;Enable Haptic Feedback;Retou
 deck.deck-group.rgb-leds-enabled;RGB-LEDs aktivieren;Enable RGB LEDs;Activer les LED RVB;Activar LEDs RGB;Habilitar LEDs RGB
 deck.deck-group.rgb-leds-brightness;RGB-LED Helligkeit;RGB LED Brightness;Luminosité des LED RVB;Brillo de LEDs RGB;Brilho do LED RGB
 deck.deck-group.rgb-leds-color;RGB-LED Farbe;RGB LED Color;Couleur des LED RVB;Color de LEDs RGB;Cor do LED RGB
-page-manager.page-editor.haptic-feedback-override.title;Vibrations-Override;Haptic Feedback Override;Surcharge du retour haptique;Anular respuesta háptica;Substituição de feedback háptico
+page-manager.page-editor.haptic-feedback-override.title;Vibrations-Override;Haptic Feedback Override;Surcharge du retour haptique;Sobrescribir respuesta háptica;Substituição de feedback háptico
 page-manager.page-editor.haptic-feedback-override.overwrite;Vibration überschreiben;Overwrite Haptic Feedback;Remplacer le retour haptique;Sobrescribir respuesta háptica;Substituir feedback háptico
-page-manager.page-editor.haptic-feedback-override.subtitle;Überschreibt das haptische Feedback des Decks;Overrides the Deck Haptic Feedback;Remplace le retour haptique du Deck;Anula la respuesta háptica del deck;Substitui o feedback háptico do Deck
-page-manager.page-editor.rgb-leds-override.title;RGB-LEDs-Override;RGB LEDs Override;Surcharge des LED RVB;Anular LEDs RGB;Substituição de LEDs RGB
+page-manager.page-editor.haptic-feedback-override.subtitle;Überschreibt das haptische Feedback des Decks;Overrides the Deck Haptic Feedback;Remplace le retour haptique du Deck;Sobrescribe la configuración de respuesta háptica del deck;Substitui o feedback háptico do Deck
+page-manager.page-editor.rgb-leds-override.title;RGB-LEDs-Override;RGB LEDs Override;Surcharge des LED RVB;Sobrescribir LEDs RGB;Substituição de LEDs RGB
 page-manager.page-editor.rgb-leds-override.overwrite;RGB-LEDs überschreiben;Overwrite RGB LEDs;Remplacer les LED RVB;Sobrescribir LEDs RGB;Substituir LEDs RGB
-page-manager.page-editor.rgb-leds-override.subtitle;Überschreibt die RGB-LEDs des Decks;Overrides the Deck RGB LEDs;Remplace les LED RVB du Deck;Anula los LEDs RGB del deck;Substitui os LEDs RGB do Deck
+page-manager.page-editor.rgb-leds-override.subtitle;Überschreibt die RGB-LEDs des Decks;Overrides the Deck RGB LEDs;Remplace les LED RVB du Deck;Sobrescribe la configuración de los LEDs RGB del deck;Substitui os LEDs RGB do Deck
 page-manager.page-editor.stay-on-page;Auf der Seite bleiben;Stay on page;Rester sur la page;Mantenerse en la página;Ficar na página
 page-manager.page-editor.stay-on-page-subtitle;Auf der Seite bleiben, bis eine andere Seite übereinstimmt;Stay on the page until another page matches;Rester sur la page jusqu'à ce qu'une autre page corresponde;Mantenerse en la página hasta que otra coincida;Fique na página até que outra página corresponda
 page-manager.page-editor.decks;Decks;Decks;Decks;Decks;Decks
 page-manager.page-editor.decks-subtitle;Decks, auf denen die Seite geladen werden soll;Decks on which the page should be loaded;Decks sur lesquels la page doit être chargée;Decks en los que se debe cargar la página;Decks nos quais a página deve ser carregada
 page-manager.page-editor.brightness-override;Helligkeitsüberschreibung;Brightness Override;Remplacement de la luminosité;Sobrescribir brillo;Substituição de Brilho
 page-manager.page-editor.overwrite-brightness;Helligkeit überschreiben;Overwrite Brightness;Écraser la luminosité;Sobrescribir brillo;Sobrescrever Brilho
-page-manager.page-editor.overwrite-brightness-subtitle;Überschreibt die Deck-Helligkeit;Overrides the Deck Brightness;Écrase la luminosité du Deck;Sobrescribe el brillo del deck;Substitui o Brilho do Deck
+page-manager.page-editor.overwrite-brightness-subtitle;Überschreibt die Deck-Helligkeit;Overrides the Deck Brightness;Écrase la luminosité du Deck;Sobrescribe la configuración de brillo del deck;Substitui o Brilho do Deck
 page-manager.page-editor.background-override;Hintergrundüberschreibung;Background Override;Remplacement du fond;Sobrescribir fondo;Substituição de Fundo
 page-manager.page-editor.overwrite-background;Hintergrund überschreiben;Overwrite Background;Écraser le fond;Sobrescribir fondo;Sobrescrever Fundo
-page-manager.page-editor.overwrite-background-subtitle;Überschreibt den Deck-Hintergrund;Overrides the Deck Background;Écrase le fond du Deck;Sobrescribe el fondo del deck;Substitui o Fundo do Deck
+page-manager.page-editor.overwrite-background-subtitle;Überschreibt den Deck-Hintergrund;Overrides the Deck Background;Écrase le fond du Deck;Sobrescribe la configuración de fondo del deck;Substitui o Fundo do Deck
 page-manager.page-editor.screensaver-override;Bildschirmschonerüberschreibung;Screensaver Overwrite;Remplacement de l'écran de veille;Sobrescribir salvapantallas;Substituição do Protetor de Tela
 page-manager.page-editor.overwrite-screensaver;Bildschirmschoner überschreiben;Overwrite Screensaver;Écraser l'écran de veille;Sobrescribir salvapantallas;Sobrescrever Protetor de Tela
-page-manager.page-editor.overwrite-screensaver-subtitle;Überschreibt den Deck-Bildschirmschoner;Overrides the Deck Screensaver;Écrase l'écran de veille du Deck;Sobrescribe el salvapantallas del deck;Substitui o Protetor de Tela do Deck
+page-manager.page-editor.overwrite-screensaver-subtitle;Überschreibt den Deck-Bildschirmschoner;Overrides the Deck Screensaver;Écrase l'écran de veille du Deck;Sobrescribe la configuración de salvapantallas del deck;Substitui o Protetor de Tela do Deck
 page-manager.page-editor.enable-screensaver;Bildschirmschoner aktivieren;Enable Screensaver;Activer l'écran de veille;Activar salvapantallas;Ativar Protetor de Tela
 settings.remote-decks;Remote Decks;Remote Decks;Decks à distance;Decks remotos;Decks Remotos
 settings.n-remote-decks;Anzahl der Remote-Decks;Number of remote decks;Nombre de decks à distance;Número de decks remotos;Número de decks remotos
