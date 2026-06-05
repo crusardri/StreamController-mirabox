@@ -1099,19 +1099,18 @@ class Background:
 
         has_bgpic = hasattr(self.deck_controller.deck, "has_background_image") and self.deck_controller.deck.has_background_image()
         
+        if self.image is not None:
+            self.tiles = self.image.get_tiles()
+        elif self.video is not None:
+            self.tiles = self.video.get_next_tiles()
+        else:
+            self.tiles = [self.deck_controller.generate_alpha_key() for _ in range(self.deck_controller.deck.key_count())]
+
         if has_bgpic:
             if self.image is not None:
                 self._send_native_background(self.image.image)
             elif self.video is not None:
                 self._send_native_background(self.video.get_next_frame())
-            self.tiles = [self.deck_controller.generate_alpha_key() for _ in range(self.deck_controller.deck.key_count())]
-        else:
-            if self.image is not None:
-                self.tiles = self.image.get_tiles()
-            elif self.video is not None:
-                self.tiles = self.video.get_next_tiles()
-            else:
-                self.tiles = [self.deck_controller.generate_alpha_key() for _ in range(self.deck_controller.deck.key_count())]
 
         for tile in old_tiles:
             if tile is not None:
@@ -2208,12 +2207,19 @@ class ControllerKey(ControllerInput):
         return y * cols + x
 
     def update(self, force: bool = False):
-        image = self.get_current_image()
+        image = self.get_current_image(render_for_ui=False)
+        ui_image = self.get_current_image(render_for_ui=True)
 
         # Quick hash check - skip expensive conversion if image unchanged
         img_hash = hash(image.tobytes())
-        if not force and img_hash == getattr(self, '_last_img_hash', None):
+        ui_img_hash = hash(ui_image.tobytes())
+        
+        force_update = force or (ui_img_hash != getattr(self, '_last_ui_img_hash', None))
+        self._last_ui_img_hash = ui_img_hash
+
+        if not force_update and img_hash == getattr(self, '_last_img_hash', None):
             image.close()
+            ui_image.close()
             return
         self._last_img_hash = img_hash
 
@@ -2236,7 +2242,7 @@ class ControllerKey(ControllerInput):
             self.deck_controller.media_player.add_image_task(self.index, native_image)
 
         del rgb_image
-        self.set_ui_key_image(image)
+        self.set_ui_key_image(ui_image)
 
     def get_active_state(self) -> "ControllerKeyState":
         return super().get_active_state()
@@ -2309,7 +2315,7 @@ class ControllerKey(ControllerInput):
             )
         self.deck_controller.mark_page_ready_to_clear(True)
 
-    def get_current_image(self) -> Image.Image:
+    def get_current_image(self, render_for_ui: bool = False) -> Image.Image:
         state = self.get_active_state()
 
         background_color = self.get_active_state().background_manager.get_composed_color()
@@ -2320,7 +2326,8 @@ class ControllerKey(ControllerInput):
 
         # Only load the background image if it's not gonna be hidden by the background color
         # and we are not using a native background (BGPIC) that handles this for us
-        if background_color[-1] < 255 and not has_bgpic:
+        # (unless we are rendering for the UI, in which case we always want it)
+        if background_color[-1] < 255 and (not has_bgpic or render_for_ui):
             background = copy(self.deck_controller.background.tiles[self.index])
         if background_color[-1] > 0:
             background_color_img = Image.new("RGBA", self.deck_controller.get_key_image_size(), color=tuple(background_color))
@@ -2576,7 +2583,8 @@ class ControllerTouchScreen(ControllerInput):
         return []
 
     def update(self) -> None:
-        image = self.get_current_image()
+        image = self.get_current_image(render_for_ui=False)
+        ui_image = self.get_current_image(render_for_ui=True)
         
         img_format = self.deck_controller.deck.touchscreen_image_format().get('format', 'JPEG')
         
@@ -2589,9 +2597,16 @@ class ControllerTouchScreen(ControllerInput):
             background.paste(image, (0, 0), image)
             image = background
         
-        native_image = PILHelper.to_native_touchscreen_format(self.deck_controller.deck, image)
-        self.deck_controller.media_player.add_touchscreen_task(native_image)
-        self.set_ui_image(self.get_current_image())
+        try:
+            native_image = PILHelper.to_native_touchscreen_format(self.deck_controller.deck, image)
+            self.deck_controller.media_player.add_touchscreen_task(native_image)
+        except Exception as e:
+            log.error(f"Failed to generate or send native touchscreen image: {e}")
+                
+        try:
+            self.set_ui_image(ui_image)
+        except Exception as e:
+            log.error(f"Failed to set UI image: {e}")
 
     def generate_empty_image(self) -> Image.Image:
         return Image.new("RGBA", self.get_screen_dimensions(), (0, 0, 0, 0))
@@ -2630,9 +2645,9 @@ class ControllerTouchScreen(ControllerInput):
         else:
             self.deck_controller.ui_image_changes_while_hidden[self.identifier] = image
 
-    def get_current_image(self) -> Image.Image:
+    def get_current_image(self, render_for_ui: bool = False) -> Image.Image:
         active_state = self.get_active_state()
-        return active_state.get_current_image()
+        return active_state.get_current_image(render_for_ui=render_for_ui)
 
     def event_callback(self, event_type, value):
         screensaver_was_showing = self.deck_controller.screen_saver.showing
@@ -2855,7 +2870,7 @@ class ControllerTouchScreenState(ControllerInputState):
     def set_current_image(self, image: Image.Image):
         self.current_image = image
         self.update()
-    def get_current_image(self) -> Image.Image:
+    def get_current_image(self, render_for_ui: bool = False) -> Image.Image:
         screen_width, screen_height = self.controller_touch.get_screen_dimensions()
         
         # Start with background image if set
@@ -2906,36 +2921,37 @@ class ControllerTouchScreenState(ControllerInputState):
                 background = Image.alpha_composite(background, background_color_img)
         has_bgpic = hasattr(self.controller_touch.deck_controller.deck, "has_background_image") and self.controller_touch.deck_controller.deck.has_background_image()
         if has_bgpic:
-            bg_hash = hash(background.tobytes())
-            if not hasattr(self, "_last_bgpic_hash") or self._last_bgpic_hash != bg_hash:
-                self._last_bgpic_hash = bg_hash
-                deck = self.controller_touch.deck_controller.deck
-                bg_format = deck.background_image_format()
-                
-                touchbar_width = 800
-                touchbar_height = getattr(deck, "TOUCHBAR_BG_PIXEL_HEIGHT", 130)
-                
-                bg_image = ImageOps.fit(background, (touchbar_width, touchbar_height), Image.Resampling.LANCZOS)
-                if bg_format.get('rotation'):
-                    bg_image = bg_image.rotate(bg_format['rotation'], expand=True)
-                if bg_format.get('flip', (False, False))[0]:
-                    bg_image = bg_image.transpose(Image.FLIP_LEFT_RIGHT)
-                if bg_format.get('flip', (False, False))[1]:
-                    bg_image = bg_image.transpose(Image.FLIP_TOP_BOTTOM)
+            if not render_for_ui:
+                bg_hash = hash(background.tobytes())
+                if not hasattr(self, "_last_bgpic_hash") or self._last_bgpic_hash != bg_hash:
+                    self._last_bgpic_hash = bg_hash
+                    deck = self.controller_touch.deck_controller.deck
+                    bg_format = deck.background_image_format()
                     
-                import io
-                with io.BytesIO() as buf:
-                    bg_image.convert("RGB").save(buf, format="JPEG", quality=90)
-                    jpeg_data = buf.getvalue()
+                    touchbar_width = 800
+                    touchbar_height = getattr(deck, "TOUCHBAR_BG_PIXEL_HEIGHT", 130)
                     
-                phys_x = 0
-                phys_y = bg_format['size'][1] - touchbar_height
-                if bg_format.get('rotation') == 180:
-                    phys_y = 0
+                    bg_image = ImageOps.fit(background, (touchbar_width, touchbar_height), Image.Resampling.LANCZOS)
+                    if bg_format.get('rotation'):
+                        bg_image = bg_image.rotate(bg_format['rotation'], expand=True)
+                    if bg_format.get('flip', (False, False))[0]:
+                        bg_image = bg_image.transpose(Image.FLIP_LEFT_RIGHT)
+                    if bg_format.get('flip', (False, False))[1]:
+                        bg_image = bg_image.transpose(Image.FLIP_TOP_BOTTOM)
+                        
+                    import io
+                    with io.BytesIO() as buf:
+                        bg_image.convert("RGB").save(buf, format="JPEG", quality=90)
+                        jpeg_data = buf.getvalue()
+                        
+                    phys_x = 0
+                    phys_y = bg_format['size'][1] - touchbar_height
+                    if bg_format.get('rotation') == 180:
+                        phys_y = 0
+                        
+                    deck.set_background_image(jpeg_data, x=phys_x, y=phys_y, width=touchbar_width, height=touchbar_height, layer=0x01)
                     
-                deck.set_background_image(jpeg_data, x=phys_x, y=phys_y, width=touchbar_width, height=touchbar_height, layer=0x01)
-                
-            background = self.controller_touch.generate_empty_image()
+                background = self.controller_touch.generate_empty_image()
         # Paste dial images on top of the background
         for dial in self.controller_touch.deck_controller.inputs[Input.Dial]:
             state = dial.get_active_state()
